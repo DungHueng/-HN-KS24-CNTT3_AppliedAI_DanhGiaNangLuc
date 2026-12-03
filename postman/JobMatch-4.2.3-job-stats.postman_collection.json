@@ -1,0 +1,342 @@
+{
+  "info": {
+    "name": "JobMatch - 4.2.3 GET /api/jobs/stats",
+    "description": "Chay tuan tu (Run collection). Kiem tra cau truc, thu tu 4 cap do, doi chieu openJobs voi /api/jobs?level=, va kiem tra cach tinh bang chenh lech truoc/sau khi nop ho so va HIRED. Khong phu thuoc du lieu co dinh. Moi lan chay dong 1 tin.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Thong ke ban dau + doi chieu openJobs voi GET /api/jobs?level=",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const LEVELS = [\"INTERN\", \"FRESHER\", \"JUNIOR\", \"MIDDLE\"];",
+              "pm.test(\"HTTP 200, JSON\", () => { pm.response.to.have.status(200); pm.response.to.be.json; });",
+              "const body = pm.response.json();",
+              "pm.test(\"Goc chi co truong byLevel\", () => pm.expect(Object.keys(body)).to.eql([\"byLevel\"]));",
+              "pm.test(\"Du 4 cap do, dung thu tu INTERN, FRESHER, JUNIOR, MIDDLE\", () =>",
+              "  pm.expect(body.byLevel.map(x => x.level)).to.eql(LEVELS));",
+              "pm.test(\"Moi phan tu chi co level, openJobs, applications; so nguyen >= 0\", () => body.byLevel.forEach(x => {",
+              "  pm.expect(Object.keys(x).sort()).to.eql([\"applications\", \"level\", \"openJobs\"]);",
+              "  [x.openJobs, x.applications].forEach(n => { pm.expect(Number.isInteger(n)).to.be.true; pm.expect(n).to.be.at.least(0); });",
+              "}));",
+              "const by = Object.fromEntries(body.byLevel.map(x => [x.level, x]));",
+              "const prev = JSON.parse(pm.collectionVariables.get(\"snap\") || \"null\");",
+              "const L = pm.collectionVariables.get(\"jobLevel\");",
+              "const base = pm.collectionVariables.get(\"baseUrl\");",
+              "LEVELS.forEach(lv => pm.sendRequest(base + \"/api/jobs?level=\" + lv + \"&size=1\", (e, res) => {",
+              "  pm.test(\"openJobs \" + lv + \" = totalElements cua /api/jobs?level=\" + lv, () => {",
+              "    pm.expect(e).to.be.null;",
+              "    pm.expect(by[lv].openJobs).to.eql(res.json().totalElements);",
+              "  });",
+              "}));",
+              "pm.collectionVariables.set(\"snap\", JSON.stringify(by));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/stats",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "stats"
+          ]
+        }
+      }
+    },
+    {
+      "name": "01 Chuan bi - chon 1 tin OPEN",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const open = pm.response.json().content.filter(j => j.status === \"OPEN\");",
+              "pm.test(\"Co tin OPEN (khoi dong lai app neu het)\", () => pm.expect(open.length).to.be.above(0));",
+              "pm.collectionVariables.set(\"jobId\", open[0].id);",
+              "pm.collectionVariables.set(\"jobLevel\", open[0].level);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs?page=0&size=50",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "0"
+            },
+            {
+              "key": "size",
+              "value": "50"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "02 Chuan bi - nop 1 ho so",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"email\", \"pm\" + Date.now() + Math.floor(Math.random()*1e6) + \"@example.com\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"appId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/{{jobId}}/applications",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "{{jobId}}",
+            "applications"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"candidateEmail\": \"{{email}}\"}"
+        }
+      }
+    },
+    {
+      "name": "03 Sau khi nop: applications cua cap do +1, con lai khong doi",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const LEVELS = [\"INTERN\", \"FRESHER\", \"JUNIOR\", \"MIDDLE\"];",
+              "pm.test(\"HTTP 200, JSON\", () => { pm.response.to.have.status(200); pm.response.to.be.json; });",
+              "const body = pm.response.json();",
+              "pm.test(\"Goc chi co truong byLevel\", () => pm.expect(Object.keys(body)).to.eql([\"byLevel\"]));",
+              "pm.test(\"Du 4 cap do, dung thu tu INTERN, FRESHER, JUNIOR, MIDDLE\", () =>",
+              "  pm.expect(body.byLevel.map(x => x.level)).to.eql(LEVELS));",
+              "pm.test(\"Moi phan tu chi co level, openJobs, applications; so nguyen >= 0\", () => body.byLevel.forEach(x => {",
+              "  pm.expect(Object.keys(x).sort()).to.eql([\"applications\", \"level\", \"openJobs\"]);",
+              "  [x.openJobs, x.applications].forEach(n => { pm.expect(Number.isInteger(n)).to.be.true; pm.expect(n).to.be.at.least(0); });",
+              "}));",
+              "const by = Object.fromEntries(body.byLevel.map(x => [x.level, x]));",
+              "const prev = JSON.parse(pm.collectionVariables.get(\"snap\") || \"null\");",
+              "const L = pm.collectionVariables.get(\"jobLevel\");",
+              "pm.test(\"applications[\" + L + \"] tang dung 1\", () => pm.expect(by[L].applications).to.eql(prev[L].applications + 1));",
+              "pm.test(\"openJobs khong doi; applications cap do khac khong doi\", () => LEVELS.forEach(lv => {",
+              "  pm.expect(by[lv].openJobs).to.eql(prev[lv].openJobs);",
+              "  if (lv !== L) pm.expect(by[lv].applications).to.eql(prev[lv].applications);",
+              "}));",
+              "pm.collectionVariables.set(\"snap\", JSON.stringify(by));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/stats",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "stats"
+          ]
+        }
+      }
+    },
+    {
+      "name": "04 Chuan bi - ho so -> REVIEWING",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/applications/{{appId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "applications",
+            "{{appId}}",
+            "status"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"REVIEWING\"}"
+        }
+      }
+    },
+    {
+      "name": "05 Chuan bi - ho so -> HIRED (tin tu CLOSED)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/applications/{{appId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "applications",
+            "{{appId}}",
+            "status"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"HIRED\"}"
+        }
+      }
+    },
+    {
+      "name": "06 Sau HIRED (tin CLOSED): openJobs -1, applications giu nguyen",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const LEVELS = [\"INTERN\", \"FRESHER\", \"JUNIOR\", \"MIDDLE\"];",
+              "pm.test(\"HTTP 200, JSON\", () => { pm.response.to.have.status(200); pm.response.to.be.json; });",
+              "const body = pm.response.json();",
+              "pm.test(\"Goc chi co truong byLevel\", () => pm.expect(Object.keys(body)).to.eql([\"byLevel\"]));",
+              "pm.test(\"Du 4 cap do, dung thu tu INTERN, FRESHER, JUNIOR, MIDDLE\", () =>",
+              "  pm.expect(body.byLevel.map(x => x.level)).to.eql(LEVELS));",
+              "pm.test(\"Moi phan tu chi co level, openJobs, applications; so nguyen >= 0\", () => body.byLevel.forEach(x => {",
+              "  pm.expect(Object.keys(x).sort()).to.eql([\"applications\", \"level\", \"openJobs\"]);",
+              "  [x.openJobs, x.applications].forEach(n => { pm.expect(Number.isInteger(n)).to.be.true; pm.expect(n).to.be.at.least(0); });",
+              "}));",
+              "const by = Object.fromEntries(body.byLevel.map(x => [x.level, x]));",
+              "const prev = JSON.parse(pm.collectionVariables.get(\"snap\") || \"null\");",
+              "const L = pm.collectionVariables.get(\"jobLevel\");",
+              "pm.test(\"openJobs[\" + L + \"] giam dung 1\", () => pm.expect(by[L].openJobs).to.eql(prev[L].openJobs - 1));",
+              "pm.test(\"applications moi cap do khong doi (ho so cua tin CLOSED van tinh, moi trang thai ho so van tinh)\", () =>",
+              "  LEVELS.forEach(lv => pm.expect(by[lv].applications).to.eql(prev[lv].applications)));",
+              "pm.test(\"openJobs cap do khac khong doi\", () => LEVELS.filter(lv => lv !== L).forEach(lv =>",
+              "  pm.expect(by[lv].openJobs).to.eql(prev[lv].openJobs)));",
+              "pm.collectionVariables.set(\"snap\", JSON.stringify(by));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/stats",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "stats"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "snap",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "jobLevel",
+      "value": ""
+    },
+    {
+      "key": "appId",
+      "value": ""
+    }
+  ]
+}
